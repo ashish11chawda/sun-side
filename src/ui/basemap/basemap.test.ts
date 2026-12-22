@@ -1,9 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { distanceM } from '../../core/geo.ts';
-import { BOUNDARY_SOURCE, indiaStyle, LOCAL_PLACE_CLASSES } from './style.ts';
+import {
+  BOUNDARY_SOURCE,
+  CHINA_OCCUPIED,
+  hiddenIn,
+  indiaStyle,
+  LABEL_TEXT,
+  LOCAL_PLACE_CLASSES,
+  PAKISTAN_OCCUPIED,
+  REJECTED_PLACE_NAMES,
+} from './style.ts';
 
-type Layer = { id: string; type: string; source?: string; 'source-layer'?: string; filter?: unknown };
+type Layer = { id: string; type: string; source?: string; 'source-layer'?: string; filter?: unknown; layout?: Record<string, unknown> };
 
 const style = indiaStyle('https://example.test/india-boundary.geojson');
 const layers = style.layers as Layer[];
@@ -23,7 +32,7 @@ describe('base map style', () => {
     for (const layer of layers.filter((l) => l['source-layer'] === 'place')) {
       const filter = JSON.stringify(layer.filter);
       if (layer.id === 'label_other') {
-        expect(layer.filter).toEqual(['match', ['get', 'class'], LOCAL_PLACE_CLASSES, true, false]);
+        expect((layer.filter as unknown[])[1]).toEqual(['match', ['get', 'class'], LOCAL_PLACE_CLASSES, true, false]);
       } else {
         expect(filter).not.toMatch(/"(state|province)"/);
       }
@@ -40,6 +49,110 @@ describe('base map style', () => {
     const firstLabel = layers.findIndex((l) => l.type === 'symbol');
     expect(boundaryAt).toBeGreaterThan(0);
     expect(boundaryAt).toBeLessThan(firstLabel);
+  });
+});
+
+describe('words on the map', () => {
+  const labelled = layers.filter((layer) => layer.type === 'symbol' && layer.layout?.['text-field'] != null);
+
+  it('shows every name once, in Latin letters, never in the local script', () => {
+    expect(labelled.length).toBeGreaterThan(15);
+    for (const layer of labelled) expect(layer.layout?.['text-field']).toEqual(LABEL_TEXT);
+    expect(JSON.stringify(LABEL_TEXT)).not.toMatch(/nonlatin|"name"|name_en/);
+    // Nothing else in the style reads the local-script name either.
+    expect(JSON.stringify(layers)).not.toMatch(/name:nonlatin/);
+  });
+
+  it('shows no road numbers', () => {
+    expect(JSON.stringify(layers.map((layer) => layer.layout ?? {}))).not.toMatch(/"ref"/);
+    expect(layers.filter((layer) => /shield/.test(layer.id))).toEqual([]);
+  });
+
+  it('keeps every label and every point of interest out of the occupied areas', () => {
+    const guarded = layers.filter((layer) => labelled.includes(layer) || layer['source-layer'] === 'poi');
+    for (const layer of guarded) {
+      const filter = layer.filter as unknown[];
+      expect(filter[0]).toBe('all');
+      expect(filter[filter.length - 1]).toEqual(['!', ['within', hiddenIn(layer)]]);
+    }
+  });
+
+  it('does not name the counties China declared over part of Ladakh', () => {
+    const places = layers.filter((layer) => layer['source-layer'] === 'place');
+    expect(places.length).toBeGreaterThan(5);
+    for (const layer of places) {
+      expect(layer.filter as unknown[]).toContainEqual(['!', ['in', LABEL_TEXT, ['literal', REJECTED_PLACE_NAMES]]]);
+    }
+  });
+
+  it('shows settlement names, and nothing else, in the Pakistan-occupied area', () => {
+    const hides = (sourceLayer: string, lat: number, lng: number): boolean =>
+      hiddenIn({ 'source-layer': sourceLayer }).coordinates.some((polygon) => pointInRing(lng, lat, polygon[0]));
+    expect(hides('place', 35.92, 74.31)).toBe(false); // Gilgit keeps its name
+    const other = hiddenIn({ id: 'label_other', 'source-layer': 'place' });
+    expect(other.coordinates.some((polygon) => pointInRing(74.31, 35.92, polygon[0]))).toBe(true); // but not its neighbourhoods
+    for (const other of ['poi', 'transportation_name', 'water_name', 'aerodrome_label']) {
+      expect(hides(other, 35.92, 74.31)).toBe(true); // but not its Pakistani road names and offices
+      expect(hides(other, 35.33, 79.55)).toBe(true);
+      expect(hides(other, 34.08, 74.8)).toBe(false); // Srinagar is untouched
+    }
+    expect(hides('place', 35.33, 79.55)).toBe(true); // Aksai Chin: nothing at all
+    expect(hides('place', 34.15, 77.58)).toBe(false); // Leh
+  });
+});
+
+function pointInRing(x: number, y: number, ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+describe('occupied areas', () => {
+  const within = (area: { coordinates: number[][][][] }, lat: number, lng: number): boolean =>
+    area.coordinates.some((polygon) => pointInRing(lng, lat, polygon[0]));
+
+  it('cover Pakistan-occupied Kashmir and Gilgit-Baltistan', () => {
+    for (const [lat, lng] of [
+      [35.92, 74.31], // Gilgit
+      [35.3, 75.63], // Skardu
+      [34.37, 73.47], // Muzaffarabad
+      [33.15, 73.75], // Mirpur
+      [36.32, 74.65], // Hunza
+    ]) {
+      expect(within(PAKISTAN_OCCUPIED, lat, lng)).toBe(true);
+      expect(within(CHINA_OCCUPIED, lat, lng)).toBe(false);
+    }
+  });
+
+  it('cover Aksai Chin and the Shaksgam valley', () => {
+    expect(CHINA_OCCUPIED.coordinates).toHaveLength(2);
+    expect(within(CHINA_OCCUPIED, 35.33, 79.55)).toBe(true); // the Aksai Chin plain
+    expect(within(CHINA_OCCUPIED, 34.6, 79.3)).toBe(true); // Lingzi Thang
+    expect(within(CHINA_OCCUPIED, 36.1, 76.6)).toBe(true); // Shaksgam valley
+  });
+
+  it('leave the rest of Jammu and Kashmir and Ladakh, and the neighbours, alone', () => {
+    for (const [lat, lng] of [
+      [34.08, 74.8], // Srinagar
+      [34.15, 77.58], // Leh
+      [34.56, 76.13], // Kargil
+      [32.73, 74.86], // Jammu
+      [34.2, 74.35], // Baramulla
+      [33.77, 74.09], // Poonch
+      [34.55, 77.55], // Diskit, Nubra
+      [33.25, 78.72], // Hanle
+      [33.72, 73.06], // Islamabad
+      [37.11, 79.92], // Hotan
+      [31.63, 74.87], // Amritsar
+      [28.61, 77.21], // New Delhi
+    ]) {
+      expect(within(PAKISTAN_OCCUPIED, lat, lng)).toBe(false);
+      expect(within(CHINA_OCCUPIED, lat, lng)).toBe(false);
+    }
   });
 });
 

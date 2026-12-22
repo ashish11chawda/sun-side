@@ -53,7 +53,15 @@ How the map meets this:
 - The only international boundary drawn is `public/india-boundary.geojson`: the land boundary from the DataMeet India community's `india-soi.geojson`, dissolved from Survey of India state maps (CC BY-SA 2.5 India / ODbL). `scripts/build-boundary.mjs` rebuilds it.
 - `src/ui/basemap/basemap.test.ts` fails the build if a border layer or state label comes back, or if the boundary file stops enclosing Gilgit, Skardu, Aksai Chin and Arunachal Pradesh.
 
-Limits: the boundary is traced from state maps, so it is accurate to a few hundred metres and fades out past zoom 12, where it would sit badly on streets. Other countries' borders with each other are not drawn, and neither are state boundaries. This follows the published Survey of India depiction as closely as an open dataset allows; it is not a certified Survey of India product. If the app needs a certified map, the base map should come from a licensed Indian provider such as Mappls, which needs an API key.
+A border can be read off the words on a map as easily as off a line, so the labels follow rules too (all in `style.ts`, all held by the same tests):
+
+- Every name is shown once, in Latin letters. The stock style adds the local script under each name, which is Urdu in Pakistan-occupied Kashmir and Chinese in Aksai Chin, and that alone traces the Line of Control.
+- No road-number shields anywhere. The data carries Pakistan's and China's road numbers ("N-35", "G219") on roads inside India's boundary.
+- Inside the Pakistan-occupied area only the names of cities, towns and villages are shown: Gilgit, Skardu, Muzaffarabad, the names India uses too. Road names, offices, banks and other points of interest there are hidden.
+- Inside Aksai Chin and the Shaksgam valley nothing is labelled; the names in the data there are China's. The two counties China declared over part of Ladakh in 2024 are not named either.
+- The outlines of those areas are in `src/ui/basemap/occupied-areas.json`, built by the same script: whatever lies inside India's boundary and inside the ground Natural Earth's default edition gives to Pakistan or China. That inner line is good to a few kilometres and is never drawn.
+
+Limits: the map data itself is OpenStreetMap's, so what is mapped and how densely still differs from place to place, and a place search can return a village in the occupied area with the district name Pakistan gives it. The boundary is traced from state maps, so it is accurate to a few hundred metres and fades out past zoom 12, where it would sit badly on streets. Other countries' borders with each other are not drawn, and neither are state boundaries. This follows the published Survey of India depiction as closely as an open dataset allows; it is not a certified Survey of India product. If the app needs a certified map, the base map should come from a licensed Indian provider such as Mappls, which needs an API key.
 
 ### Metro
 

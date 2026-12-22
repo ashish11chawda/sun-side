@@ -1,6 +1,13 @@
-// Builds public/india-boundary.geojson: India's international land boundary as
-// the Survey of India draws it, for the map to show in place of the border
-// lines in the base map's own data.
+// Builds two files for the map.
+//
+// 1. public/india-boundary.geojson: India's international land boundary as the
+//    Survey of India draws it, for the map to show in place of the border
+//    lines in the base map's own data.
+// 2. src/ui/basemap/occupied-areas.json: the parts of Jammu and Kashmir and
+//    Ladakh that lie inside that boundary but are occupied by Pakistan or held
+//    by China. The base map's data labels roads, offices and new settlements
+//    there the way the occupying country does, so the style hides those labels
+//    inside these outlines (see src/ui/basemap/style.ts).
 //
 // Run by hand when the source changes:  node scripts/build-boundary.mjs [folder with the two downloads]
 //
@@ -10,12 +17,18 @@
 // - Which part of the outline is land border and which is coast: Natural Earth
 //   10m countries, India point-of-view edition (public domain). Only used to
 //   tell the two apart; none of its geometry is kept.
+// - Where the occupied areas end on the Indian side: Natural Earth 10m
+//   countries, default edition (public domain), which draws countries by the
+//   ground held. Its line is good to a few kilometres, which is enough for
+//   deciding which labels to hide. It is never drawn.
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import polygonClipping from 'polygon-clipping';
 
 const SOI = 'https://raw.githubusercontent.com/datameet/maps/master/Country/india-soi.geojson';
 const NE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries_ind.geojson';
+const NE_HELD = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson';
 const NEIGHBOURS = ['Pakistan', 'Afghanistan', 'China', 'Nepal', 'Bhutan', 'Bangladesh', 'Myanmar'];
 
 /** A vertex this close to a neighbour's land is on the land border, not the coast. */
@@ -25,7 +38,13 @@ const GAP_KM = 200;
 /** Simplification tolerance in degrees: about 130 m, invisible at the zooms the line is shown. */
 const TOLERANCE = 0.0012;
 
+/** Overlaps smaller than this are the two datasets disagreeing about the same border by a kilometre or two. */
+const MIN_OCCUPIED_KM2 = 2000;
+/** About 1 km: finer than the source line is accurate. */
+const OCCUPIED_TOLERANCE = 0.01;
+
 const out = path.resolve(import.meta.dirname, '../public/india-boundary.geojson');
+const outOccupied = path.resolve(import.meta.dirname, '../src/ui/basemap/occupied-areas.json');
 const cache = process.argv[2];
 
 async function load(url, file) {
@@ -47,8 +66,14 @@ const polygons = (geometry) => (geometry.type === 'Polygon' ? [geometry.coordina
 // --- the mainland outline ---------------------------------------------------
 const soi = await load(SOI, 'datameet-soi.geojson');
 let ring = [];
+let mainland = null;
 for (const feature of soi.features) {
-  for (const polygon of polygons(feature.geometry)) if (polygon[0].length > ring.length) ring = polygon[0];
+  for (const polygon of polygons(feature.geometry)) {
+    if (polygon[0].length > ring.length) {
+      ring = polygon[0];
+      mainland = polygon;
+    }
+  }
 }
 // A ring repeats its first point at the end.
 ring = ring.slice(0, -1);
@@ -198,3 +223,34 @@ console.log(
     `${Math.round(text.length / 1024)} kB, from ${line[0]} to ${line[line.length - 1]}, ` +
     `north to ${Math.max(...ys)}, west to ${Math.min(...xs)}, east to ${Math.max(...xs)}`,
 );
+
+// --- the occupied areas ------------------------------------------------------
+// Whatever lies inside India's outline and inside the ground Natural Earth's
+// default edition gives to Pakistan or to China.
+const held = await load(NE_HELD, 'ne-default.geojson');
+const km2 = (outer) => {
+  let twice = 0;
+  for (let i = 1; i < outer.length; i++) twice += outer[i - 1][0] * outer[i][1] - outer[i][0] * outer[i - 1][1];
+  const midLat = outer.reduce((sum, p) => sum + p[1], 0) / outer.length;
+  return (Math.abs(twice) / 2) * 111.2 * 111.2 * Math.cos((midLat * Math.PI) / 180);
+};
+const occupied = {};
+for (const [key, admin] of [
+  ['pakistan', 'Pakistan'],
+  ['china', 'China'],
+]) {
+  const country = held.features.find((f) => f.properties.ADMIN === admin);
+  if (!country) throw new Error(`${admin} not found in Natural Earth`);
+  const pieces = polygonClipping
+    .intersection([mainland], polygons(country.geometry))
+    .filter((polygon) => km2(polygon[0]) >= MIN_OCCUPIED_KM2)
+    // The outer ring only: a label in a hole would be in an occupied area too.
+    .map((polygon) => [simplify(polygon[0], OCCUPIED_TOLERANCE).map(([x, y]) => [Number(x.toFixed(3)), Number(y.toFixed(3))])]);
+  if (!pieces.length) throw new Error(`No occupied area found for ${admin}`);
+  occupied[key] = { type: 'MultiPolygon', coordinates: pieces };
+  console.log(
+    `occupied, ${key}: ${pieces.length} area(s), ` +
+      pieces.map((polygon) => `${Math.round(km2(polygon[0]))} km2 in ${polygon[0].length} points`).join(', '),
+  );
+}
+await writeFile(outOccupied, `${JSON.stringify(occupied)}\n`);

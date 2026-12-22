@@ -18,6 +18,7 @@ interface PhotonFeature {
     county?: string;
     state?: string;
     country?: string;
+    countrycode?: string;
   };
 }
 
@@ -30,7 +31,10 @@ export function toPlace(feature: PhotonFeature): Place | null {
   const name = p.name ?? p.street;
   if (!name) return null;
   const [lng, lat] = feature.geometry.coordinates;
-  const detail = [p.city ?? p.district ?? p.county, p.state]
+  // A state is named only for places the data files under India. Elsewhere the data's
+  // own state names include ones India does not recognise, so the town alone is shown.
+  const state = p.countrycode === 'IN' ? p.state : undefined;
+  const detail = [p.city ?? p.district ?? p.county, state]
     .filter((part, i, all): part is string => Boolean(part) && part !== name && all.indexOf(part) === i)
     .join(', ');
   return { name, detail: detail || undefined, lat, lng, station: p.osm_key === 'railway' };

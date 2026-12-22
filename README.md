@@ -38,9 +38,22 @@ Left and right are as you face the direction of travel.
 | Metro, tram | BRouter, `rail` profile | Best effort, see below. |
 | Ferry, or no route found | Straight line | Marked approximate. |
 
-Place search is [Photon](https://photon.komoot.io/). If it stops answering, the search box offers a backup search on [Nominatim](https://nominatim.org/), which runs only when asked for, as its usage policy forbids search-as-you-type. The sun's position is [SunCalc](https://github.com/mourner/suncalc). The map is [Leaflet](https://leafletjs.com/) with OpenStreetMap tiles.
+Place search is [Photon](https://photon.komoot.io/). A state is named in search results only for places the data files under India. If it stops answering, the search box offers a backup search on [Nominatim](https://nominatim.org/), which runs only when asked for, as its usage policy forbids search-as-you-type. The sun's position is [SunCalc](https://github.com/mourner/suncalc). The map is described in the next section.
 
 All of these servers are shared and free, with no guarantees. The app searches only after a pause in typing, keeps routes for the browser session, and falls back to a straight line when a router does not answer.
+
+## The map and India's boundary
+
+The map must show India's boundary as the Survey of India draws it: all of Jammu and Kashmir and Ladakh, including Gilgit-Baltistan and Aksai Chin, and all of Arunachal Pradesh. OpenStreetMap data, and so every map drawn straight from it, shows borders where control lies on the ground instead, with the Line of Control and the Line of Actual Control as borders. **Do not use standard OpenStreetMap tiles, or any ready-drawn tiles, in this app.**
+
+How the map meets this:
+
+- The base map is [OpenFreeMap](https://openfreemap.org) vector tiles, drawn in the browser by [MapLibre GL](https://maplibre.org/) inside [Leaflet](https://leafletjs.com/), with a pinned copy of the "Liberty" style (`src/ui/basemap/liberty.json`).
+- `src/ui/basemap/style.ts` removes every border line of every level from that style, and every state and province label, so nothing about borders comes from OpenStreetMap data.
+- The only international boundary drawn is `public/india-boundary.geojson`: the land boundary from the DataMeet India community's `india-soi.geojson`, dissolved from Survey of India state maps (CC BY-SA 2.5 India / ODbL). `scripts/build-boundary.mjs` rebuilds it.
+- `src/ui/basemap/basemap.test.ts` fails the build if a border layer or state label comes back, or if the boundary file stops enclosing Gilgit, Skardu, Aksai Chin and Arunachal Pradesh.
+
+Limits: the boundary is traced from state maps, so it is accurate to a few hundred metres and fades out past zoom 12, where it would sit badly on streets. Other countries' borders with each other are not drawn, and neither are state boundaries. This follows the published Survey of India depiction as closely as an open dataset allows; it is not a certified Survey of India product. If the app needs a certified map, the base map should come from a licensed Indian provider such as Mappls, which needs an API key.
 
 ### Metro
 
@@ -60,5 +73,6 @@ Trips that change lines usually have no connected track and fall back to the str
 - `src/core/` sun-side maths, the sun path, time and geometry helpers. No network, fully tested.
 - `src/routes/` one adapter per router, timing, the straight-line fallback and the session route store.
 - `src/places/` place search.
-- `src/ui/` the form, the answer, the map and the sun dial.
+- `src/ui/` the form, the answer, the map and the sun dial. `src/ui/basemap/` is the map style and its boundary rules.
+- `scripts/build-boundary.mjs` rebuilds India's boundary file from its sources.
 - `scripts/check-trips.ts` the live check.

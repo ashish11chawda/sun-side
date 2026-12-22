@@ -835,6 +835,11 @@ input::placeholder {
   font: inherit;
 }
 
+.leaflet-container .leaflet-control-attribution {
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
 .pin-icon,
 .dial-icon {
   background: none;

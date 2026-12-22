@@ -20,7 +20,9 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@maplibre/maplibre-gl-leaflet": "^0.1.4",
     "leaflet": "^1.9.4",
+    "maplibre-gl": "^6.23.1",
     "suncalc": "^2.1.4"
   }
 }

@@ -138,7 +138,7 @@ describe('parseBrouter', () => {
 describe('place results', () => {
   const feature = (name: string, lng: number, lat: number, key = 'railway') => ({
     geometry: { coordinates: [lng, lat] as [number, number] },
-    properties: { name, osm_key: key, city: 'New Delhi', state: 'Delhi' },
+    properties: { name, osm_key: key, city: 'New Delhi', state: 'Delhi', countrycode: 'IN' },
   });
 
   it('turns a search hit into a place', () => {
@@ -152,8 +152,16 @@ describe('place results', () => {
   });
 
   it('does not repeat the place name in the detail', () => {
-    const hit = { geometry: { coordinates: [73.85, 18.52] as [number, number] }, properties: { name: 'Pune', city: 'Pune', state: 'Maharashtra' } };
+    const hit = { geometry: { coordinates: [73.85, 18.52] as [number, number] }, properties: { name: 'Pune', city: 'Pune', state: 'Maharashtra', countrycode: 'IN' } };
     expect(toPlace(hit)?.detail).toBe('Maharashtra');
+  });
+
+  it('names a state only for places the data files under India', () => {
+    const hit = {
+      geometry: { coordinates: [73.47, 34.37] as [number, number] },
+      properties: { name: 'Muzaffarabad', county: 'Muzaffarabad District', state: 'Azad Kashmir', countrycode: 'PK' },
+    };
+    expect(toPlace(hit)?.detail).toBe('Muzaffarabad District');
   });
 
   it('reads a backup search hit the same way', () => {

@@ -1,8 +1,13 @@
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { maplibreGL } from '@maplibre/maplibre-gl-leaflet';
+import { setWorkerUrl } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { LatLng } from '../core/geo.ts';
 import type { SunRun } from '../core/sunSide.ts';
 import type { Place, TimedRoute } from '../routes/types.ts';
+import { indiaStyle } from './basemap/style.ts';
 import { esc, type Tab } from './dom.ts';
 
 /** Route and timeline colours: which side the sun is on. */
@@ -48,12 +53,25 @@ function pin(point: LatLng, letter: string, title: string): L.Marker {
 }
 
 export function createMap(container: HTMLElement): MapView {
-  const map = L.map(container, { preferCanvas: true, zoomControl: true }).setView(INDIA_CENTRE, 5);
+  const map = L.map(container, { preferCanvas: true, zoomControl: true, minZoom: 3, maxZoom: 19 }).setView(INDIA_CENTRE, 5);
   map.attributionControl.setPrefix(false);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+  // MapLibre draws tiles in a worker and finds it next to its own file, which a bundler moves.
+  setWorkerUrl(new URL(workerUrl, location.href).href);
+  // The base map carries no borders of its own; India's boundary is drawn from the
+  // Survey of India's line. See basemap/style.ts for why.
+  maplibreGL({
+    style: indiaStyle(new URL('india-boundary.geojson', document.baseURI).href),
+    attributionControl: false,
   }).addTo(map);
+  map.attributionControl.addAttribution(
+    '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © ' +
+      '<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, data © ' +
+      '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · ' +
+      'India boundary: Survey of India, via <a href="https://github.com/datameet/maps/tree/master/Country" target="_blank" rel="noopener">DataMeet</a>',
+  );
+
+  // A handle for checking the map by hand or from a test browser; not present in the built site.
+  if (import.meta.env.DEV) (window as unknown as { sunSideMap?: L.Map }).sunSideMap = map;
 
   const tripLayer = L.layerGroup().addTo(map);
   const sunLayer = L.layerGroup();

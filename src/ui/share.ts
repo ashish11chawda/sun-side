@@ -16,8 +16,12 @@ export interface TripState {
   arrDay: number;
 }
 
+/** The sun's path as a 3D scene over the place, as the sky seen standing at it, or as a flat dial on the map. */
+export type SunView = '3d' | 'eye' | 'map';
+
 export interface SunState {
   at: Place | null;
+  view: SunView;
   /** YYYY-MM-DD */
   date: string;
   /** Minutes since midnight IST. */
@@ -70,6 +74,8 @@ export function readUrl(search: string): UrlState {
   if (arrDay === 1 || arrDay === 2) trip.arrDay = arrDay;
 
   sun.at = placeFromParam(q.get('at'));
+  const view = q.get('view');
+  if (view === 'map' || view === 'eye') sun.view = view;
   const time = q.get('time');
   if (time && TIME.test(time)) {
     const [h, m] = time.split(':').map(Number);
@@ -98,9 +104,12 @@ export function sunQuery(state: SunState): string {
   q.set('tab', 'sun');
   if (state.at) q.set('at', placeToParam(state.at));
   q.set('date', state.date);
-  const h = String(Math.floor(state.minutes / 60)).padStart(2, '0');
-  const m = String(state.minutes % 60).padStart(2, '0');
+  const minutes = Math.max(0, Math.min(1439, Math.round(state.minutes)));
+  const h = String(Math.floor(minutes / 60)).padStart(2, '0');
+  const m = String(minutes % 60).padStart(2, '0');
   q.set('time', `${h}:${m}`);
+  // 3D is what a link opens in unless it says otherwise.
+  if (state.view !== '3d') q.set('view', state.view);
   return q.toString();
 }
 

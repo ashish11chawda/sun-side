@@ -30,6 +30,7 @@ function showTab(tab: Tab, updateUrl: boolean): void {
   map.resized();
   map.setTab(tab);
   if (tab === 'sun') sun.redraw();
+  else sun.pause();
   if (updateUrl) (tab === 'trip' ? trip : sun).syncUrl();
 }
 

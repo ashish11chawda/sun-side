@@ -69,11 +69,25 @@ An interchange has one station node per line, and BRouter starts on whichever tr
 
 Trips that change lines usually have no connected track and fall back to the straight line. Underground stretches are not detected.
 
+## The sun path views
+
+The Sun path tab shows the day's path three ways, chosen with the switch on the map. The chosen view is part of the share link.
+
+- **3D** (the default): a tilted map of the place with its buildings, and the sky drawn over it as a dome. The orange arc is the day's path; the faint arcs are 21 June and 21 December. A pole stands at the place and casts the shadow you would. Drag to turn and tilt, pinch or scroll to zoom, tap the ground to move the place.
+- **From here**: the camera stands at the place at eye height (1.7 m) and looks out. The horizon carries the compass, and the same arcs cross the sky. Drag to look around, pinch or scroll to narrow the view. Buildings are drawn see-through so the sky shows behind them.
+- **Map**: the flat dial on the map, north up.
+
+With the scene focused, the arrow keys turn and tilt it and + and - zoom. In the first two, drag the sun along its path to change the time, or press "Play the day" to run from before sunrise to after sunset at an hour a second. Night darkens the map and the low sun warms it.
+
+How it is built: `src/ui/sunScene.ts` runs a second MapLibre map with the same style as the flat one, so the boundary and label rules hold there too. The sky is drawn on a canvas over it. Each sky point is turned into the map's world coordinates (`src/core/sky3d.ts`, tested) and placed with the camera matrix the map hands to a custom layer every frame, so the drawing cannot drift from the map. The eye-level view uses MapLibre's pitch beyond 90°, which its documentation calls experimental; it is used only there.
+
 ## Known limits
 
 - Trains can take a different line from the one BRouter picks. Add a station on the way to pin it.
 - Some trains reverse at a station on the way. After that, left and right swap; the app only warns about this.
 - The sun path assumes a clear, flat horizon. Hills, buildings and clouds are ignored.
+- The map and the two 3D views need WebGL2. Where a browser lacks it, the app still answers: the map falls back to India's outline on plain ground, and the sun path shows only the flat dial.
+- In the 3D views only the pole casts a shadow; buildings are lit from the sun's side but cast none.
 - Not built: train-number lookup, timetables, flights, accounts, a Hindi interface, and the moon path (planned next; the path code already takes any body's position).
 
 ## Layout
@@ -81,6 +95,6 @@ Trips that change lines usually have no connected track and fall back to the str
 - `src/core/` sun-side maths, the sun path, time and geometry helpers. No network, fully tested.
 - `src/routes/` one adapter per router, timing, the straight-line fallback and the session route store.
 - `src/places/` place search.
-- `src/ui/` the form, the answer, the map and the sun dial. `src/ui/basemap/` is the map style and its boundary rules.
+- `src/ui/` the form, the answer, the map, the sun dial and the 3D sun scene. `src/ui/basemap/` is the map style and its boundary rules.
 - `scripts/build-boundary.mjs` rebuilds India's boundary file from its sources.
 - `scripts/check-trips.ts` the live check.

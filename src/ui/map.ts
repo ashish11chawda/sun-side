@@ -52,23 +52,85 @@ function pin(point: LatLng, letter: string, title: string): L.Marker {
   });
 }
 
-export function createMap(container: HTMLElement): MapView {
-  const map = L.map(container, { preferCanvas: true, zoomControl: true, minZoom: 3, maxZoom: 19 }).setView(INDIA_CENTRE, 5);
-  map.attributionControl.setPrefix(false);
+const BOUNDARY_CREDIT =
+  'India boundary: Survey of India, via <a href="https://github.com/datameet/maps/tree/master/Country" target="_blank" rel="noopener">DataMeet</a>';
+
+/** The base map is drawn with WebGL2, which a few browsers lack or have switched off. */
+function canDrawBaseMap(): boolean {
+  try {
+    return document.createElement('canvas').getContext('webgl2') !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Adds the base map. False where the browser cannot draw it; the rest of the app must still work then.
+ */
+function addBaseMap(map: L.Map, boundaryUrl: string): boolean {
+  if (!canDrawBaseMap()) return false;
   // MapLibre draws tiles in a worker and finds it next to its own file, which a bundler moves.
   setWorkerUrl(new URL(workerUrl, location.href).href);
   // The base map carries no borders of its own; India's boundary is drawn from the
   // Survey of India's line. See basemap/style.ts for why.
-  maplibreGL({
-    style: indiaStyle(new URL('india-boundary.geojson', document.baseURI).href),
-    attributionControl: false,
-  }).addTo(map);
-  map.attributionControl.addAttribution(
-    '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © ' +
-      '<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, data © ' +
-      '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · ' +
-      'India boundary: Survey of India, via <a href="https://github.com/datameet/maps/tree/master/Country" target="_blank" rel="noopener">DataMeet</a>',
-  );
+  const base = maplibreGL({ style: indiaStyle(boundaryUrl), attributionControl: false });
+  try {
+    base.addTo(map);
+    return true;
+  } catch {
+    try {
+      map.removeLayer(base);
+    } catch {
+      // Half-added layers can fail to leave cleanly; there is nothing more to undo.
+    }
+    return false;
+  }
+}
+
+/**
+ * The stand-in where the base map cannot be drawn: India's official outline on plain ground, with a
+ * line saying why. It must never be a ready-drawn tile map from elsewhere, because those draw the
+ * border differently (see basemap/style.ts).
+ */
+function addPlainMap(map: L.Map, boundaryUrl: string): void {
+  const pane = map.createPane('outline');
+  pane.style.zIndex = '250';
+  pane.style.pointerEvents = 'none';
+  void fetch(boundaryUrl)
+    .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+    .then((outline) => {
+      L.geoJSON(outline, {
+        pane: 'outline',
+        interactive: false,
+        style: { color: '#5b3f7a', weight: 1.4, fill: false },
+      }).addTo(map);
+    })
+    .catch(() => undefined);
+  const Note = L.Control.extend({
+    onAdd(): HTMLElement {
+      const note = L.DomUtil.create('p', 'map-note');
+      note.textContent = 'This browser cannot draw the street map, so only India’s outline is shown. Everything else works.';
+      return note;
+    },
+  });
+  new Note({ position: 'bottomleft' }).addTo(map);
+}
+
+export function createMap(container: HTMLElement): MapView {
+  const map = L.map(container, { preferCanvas: true, zoomControl: true, minZoom: 3, maxZoom: 19 }).setView(INDIA_CENTRE, 5);
+  map.attributionControl.setPrefix(false);
+  const boundaryUrl = new URL('india-boundary.geojson', document.baseURI).href;
+  if (addBaseMap(map, boundaryUrl)) {
+    map.attributionControl.addAttribution(
+      '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © ' +
+        '<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, data © ' +
+        '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · ' +
+        BOUNDARY_CREDIT,
+    );
+  } else {
+    addPlainMap(map, boundaryUrl);
+    map.attributionControl.addAttribution(BOUNDARY_CREDIT);
+  }
 
   // A handle for checking the map by hand or from a test browser; not present in the built site.
   if (import.meta.env.DEV) (window as unknown as { sunSideMap?: L.Map }).sunSideMap = map;

@@ -160,6 +160,162 @@ button {
   cursor: crosshair;
 }
 
+/* --- the sun's path in 3D ---------------------------------------------------
+   The scene sits over the flat map and is shown only on the sun tab, when 3D is
+   the chosen view. The flat map keeps its size underneath, so it needs no
+   measuring again when it comes back. */
+.scene {
+  position: absolute;
+  inset: 0;
+  display: none;
+  background: #cfd8e3;
+}
+
+.app[data-tab='sun'] .map-wrap[data-view='scene'] .scene {
+  display: block;
+}
+
+.app[data-tab='sun'] .map-wrap[data-view='scene'] #map {
+  visibility: hidden;
+}
+
+/* At eye level the camera stays where the person stands, so the map's zoom and compass buttons have no job. */
+.scene--eye .maplibregl-ctrl-top-left {
+  display: none;
+}
+
+/* The map library gives its own box "position: relative"; this has to win, or the box has no height. */
+.scene .scene-map,
+.scene .scene-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.scene .scene-map {
+  font: inherit;
+}
+
+/* The drawing of the sky lies over the map but lets every touch through to it. */
+.scene-overlay {
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* With a place shown, one finger turns the scene, so the page must not scroll under it. */
+.scene--placed .maplibregl-canvas-container,
+.scene--placed .maplibregl-canvas {
+  touch-action: none !important;
+}
+
+.scene .maplibregl-canvas-container:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 3px rgba(240, 140, 0, 0.6);
+}
+
+.scene .maplibregl-ctrl-attrib {
+  font-size: 10.5px;
+}
+
+.scene-hud {
+  position: absolute;
+  z-index: 3;
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 20px);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+/* Before a place is chosen there is nothing to play, only the line saying to choose one. */
+.scene:not(.scene--placed) .scene-play {
+  display: none;
+}
+
+.scene-play {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--sun);
+  font-weight: 750;
+  font-size: 15px;
+  box-shadow: 0 2px 6px rgba(35, 31, 32, 0.3);
+}
+
+.scene-play:disabled {
+  opacity: 0.55;
+}
+
+.scene-play[aria-pressed='false'] .icon-pause,
+.scene-play[aria-pressed='true'] .icon-play {
+  display: none;
+}
+
+.scene-hint {
+  margin: 0;
+  padding: 6px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.93);
+  box-shadow: 0 1px 5px rgba(35, 31, 32, 0.3);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.scene-hint--done {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-hint {
+    transition:
+      opacity 0.4s ease,
+      visibility 0.4s;
+  }
+}
+
+.view-toggle {
+  position: absolute;
+  z-index: 1000;
+  top: 10px;
+  right: 10px;
+  display: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 1px 5px rgba(35, 31, 32, 0.3);
+}
+
+.app[data-tab='sun'] .view-toggle:not([hidden]) {
+  display: inline-flex;
+}
+
+.view-toggle button {
+  min-width: 52px;
+  min-height: 44px;
+  padding: 0 13px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+.view-toggle button[aria-pressed='true'] {
+  background: var(--shade);
+  color: #fff;
+}
+
 .credits {
   order: 2;
   padding: 16px 16px max(20px, env(safe-area-inset-bottom));
@@ -833,6 +989,17 @@ input::placeholder {
 
 .leaflet-container {
   font: inherit;
+}
+
+/* Shown only where the browser cannot draw the base map. */
+.leaflet-container .map-note {
+  max-width: 250px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.93);
+  box-shadow: 0 1px 5px rgba(35, 31, 32, 0.3);
+  font-size: 13px;
+  line-height: 1.35;
 }
 
 .leaflet-container .leaflet-control-attribution {
